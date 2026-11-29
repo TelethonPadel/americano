@@ -220,19 +220,21 @@ function matchHTML(t,x,opt){
    <div class="vs">contre</div>
    <div class="team"><span class="names${w('b')}">${duo(m.b)}</span>${inp('b')}</div>
    ${edit?`<div class="row between" style="margin-top:6px">
-     <span class="mute">${ok?'✓ Score enregistré'+(m.by&&P(m.by)?' par '+esc(nm(m.by)):''):'Score à saisir (total '+t.points+')'}</span>
+     <span class="mute">${ok?'✓ Score enregistré'+(m.by&&P(m.by)?' par '+esc(nm(m.by)):''):'Le match s’arrête à '+t.points+' points'}</span>
      <button class="btn small" onclick="saveScore(${t.id},${x.ri},${x.mi})">Enregistrer</button></div>`:''}
   </div>`;
 }
 function autoScore(e){
   const i=e.target,card=i.closest('.match'),side=i.dataset.s,pts=+i.max;
   const other=card.querySelector(`input[data-s="${side==='a'?'b':'a'}"]`);
-  if(i.value===''){other.value='';return}
-  const v=Math.max(0,Math.min(pts,parseInt(i.value)||0));if(String(v)!==i.value)i.value=v;other.value=pts-v;
+  if(i.value==='')return;
+  const v=Math.max(0,Math.min(pts,parseInt(i.value)||0));if(String(v)!==i.value)i.value=v;
+  // l'équipe qui n'a pas gagné a moins de pts : l'autre a donc pts ; si celle-ci a pts, l'autre est à saisir
+  if(v<pts)other.value=pts;else if(+other.value>=pts)other.value='';
 }
 function saveScore(tid,ri,mi){
-  const a=$(`#m${tid}_${ri}_${mi} input[data-s="a"]`);
-  act('score',{tournament:tid,round:ri,match:mi,side:'a',value:a.value,by:me},'Score enregistré');
+  const c=`#m${tid}_${ri}_${mi} input[data-s=`,a=$(c+'"a"]').value,b=$(c+'"b"]').value;
+  act('score',{tournament:tid,round:ri,match:mi,sa:a,sb:b,by:me},'Score enregistré');
 }
 function planningHTML(t,opt){
   const now=nowOnCourts(t),nowSet=new Set(Object.values(now).map(x=>x.ri+'_'+x.mi));
