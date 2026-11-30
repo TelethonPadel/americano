@@ -76,6 +76,8 @@ tr.me td{background:#fff6dc;font-weight:600}
 details summary{cursor:pointer;font-weight:600;color:var(--plum);padding:6px 0}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:20px;font-size:14px;opacity:0;transition:.3s;pointer-events:none;z-index:30;max-width:90%;text-align:center}
 .toast.on{opacity:1}
+.slot{border-top:1px solid var(--line);padding:10px 0 6px}
+.slot .who{font-size:12px;color:var(--mute);margin-top:4px}
 #loading{text-align:center;padding:40px;color:var(--mute)}
 </style>
 </head>
@@ -93,7 +95,7 @@ const ADMIN = new URLSearchParams(location.search).get('admin')||'';
 const ME_KEY='americano26-me';
 const STATUS={open:'Inscriptions ouvertes',live:'En cours',done:'Terminé'};
 let S=null, me=null, view=null, tSel=null, rankSort='pts', busy=false;
-let reg={sexe:'H',niveau:'amateur'}, nt={courts:[],points:12,femmes:false,name:''};
+let reg={sexe:'H',niveau:'amateur'}, nt={courts:[],points:12,femmes:false,name:'',time:''};
 try{me=+localStorage.getItem(ME_KEY)||null}catch(e){}
 
 const $=s=>document.querySelector(s);
@@ -105,6 +107,19 @@ const duo=a=>esc(nm(a[0]))+' &amp; '+esc(nm(a[1]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2500)}
 function setMe(id){me=id;try{id?localStorage.setItem(ME_KEY,id):localStorage.removeItem(ME_KEY)}catch(e){}}
 const eligible=(t,p)=>!t.femmes||(p&&p.sexe==='F');
+/* ---------- Horaires (indicatifs, jamais bloquants) ---------- */
+const CFG=()=>S.cfg||{slots:[],seuil:8,minTour:9};
+const READY=()=>S.ready||[];
+const hh=s=>s?String(s).replace(':00','h').replace(':','h'):'';
+const pad=n=>String(n).padStart(2,'0');
+const addMin=(hm,min)=>{const [h,m]=hm.split(':').map(Number),x=h*60+m+Math.round(min);return pad(Math.floor(x/60)%24)+':'+pad(x%60)};
+function timeTxt(t){
+  const c=CFG();let start=t.time,lbl='Début prévu ';
+  if(t.status!=='open'&&t.launched){const d=new Date(t.launched);start=pad(d.getHours())+':'+pad(d.getMinutes());lbl='Lancé à '}
+  if(!start)return '';
+  const n=t.status==='open'?(t.nRounds||suggestRounds(t)):t.nRounds;
+  return '🕒 '+lbl+hh(start)+(t.status!=='done'?' · fin ≈ '+hh(addMin(start,n*c.minTour)):'');
+}
 
 const API_URL='https://script.google.com/macros/s/AKfycbxPwvLBWCsQy5quXIVbSed2Yz3J-dy6Feoni9kAoXZS4eiF-kt0irSXaCVlGe8QthlS/exec';
 function call(action,payload,since){
@@ -161,7 +176,7 @@ function usedCourts(exceptId){const u={};S.tournaments.filter(t=>t.status!=='don
 
 /* ---------- Navigation ---------- */
 function tabs(){
-  if(ADMIN)return [['tournois','Tournois'],['joueurs','Joueurs']];
+  if(ADMIN)return [['tournois','Tournois'],['creneaux','Créneaux'],['joueurs','Joueurs']];
   if(!me||!P(me))return [];
   return [['mon','Mon match'],['tournoi','Tournois']];
 }
@@ -175,7 +190,7 @@ function render(){
   $('#nav').innerHTML=t.map(([k,l])=>`<button class="${view===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
   const p=me&&P(me);
   $('#who').innerHTML=ADMIN?'Mode organisateur':p?`${esc(p.name)} · <a href="#" onclick="notMe();return false">ce n'est pas moi</a>`:'';
-  const V={mon:vMon,tournoi:vTournoiPublic,tournois:vAdminTournois,joueurs:vJoueurs};
+  const V={mon:vMon,tournoi:vTournoiPublic,tournois:vAdminTournois,creneaux:vCreneaux,joueurs:vJoueurs};
   $('#main').innerHTML=view?V[view]():vInscription();
   document.querySelectorAll('input[data-s]').forEach(i=>i.addEventListener('input',autoScore));
 }
@@ -186,7 +201,7 @@ function seg(field,opts){return `<div class="seg">${opts.map(([v,l])=>`<button t
 function vInscription(){
   const open=S.tournaments.filter(t=>t.status==='open');
   const others=S.players.slice().sort((a,b)=>a.name.localeCompare(b.name,'fr'));
-  return `${open.length?'':`<div class="card mute">Aucun tournoi n'est ouvert pour l'instant : inscris-toi quand même, tu pourras rejoindre le prochain.</div>`}
+  return `${open.length?'':`<div class="card mute">Inscris-toi, puis indique les créneaux où tu es prêt(e) à jouer : dès ${CFG().seuil} joueurs sur un créneau, un tournoi est créé.</div>`}
    <div class="card"><h2>Inscription</h2>
    <label class="lab" for="rName">Prénom et nom</label>
    <input type="text" id="rName" class="full" autocomplete="name" value="${esc(reg.name||'')}" oninput="reg.name=this.value">
@@ -251,7 +266,7 @@ function rankHTML(t){
      return `<tr class="${r.id===me&&!ADMIN?'me':''}"><td>${rk}</td><td>${esc(nm(r.id))}</td><td class="n">${r.j}/${r.tot}</td><td class="n">${r.v}</td><td class="n"><b>${r.pts}</b></td><td class="n">${r.j?r.moy.toFixed(1):'–'}</td></tr>`}).join('')}</table>
    <p class="mute">J = matchs joués / prévus · V = victoires · Moy. = points par match</p>`;
 }
-const courtsTxt=t=>(t.courts.length>1?'Terrains ':'Terrain ')+t.courts.join(', ');
+const courtsTxt=t=>[t.courts.length?(t.courts.length>1?'Terrains ':'Terrain ')+t.courts.join(', '):'Terrains à choisir',timeTxt(t)].filter(Boolean).join(' · ');
 const badge=t=>`<span class="badge ${t.status}">${STATUS[t.status]}</span>`;
 
 /* ---------- Joueur : mon match ---------- */
@@ -286,10 +301,31 @@ function vMon(){
   canJoin.forEach(t=>{h+=`<div class="card"><div class="row between"><h2 style="margin:0">${esc(t.name)}</h2>${badge(t)}</div>
     <p class="mute">${courtsTxt(t)} · ${t.players.length} inscrit${t.players.length>1?'s':''}${t.femmes?' · réservé aux femmes':''}</p>
     <button class="btn full" onclick="act('join',{tournament:${t.id},player:me},'Inscription enregistrée')">Rejoindre ce tournoi</button></div>`});
-  if(!h)h=`<div class="card big">Aucun tournoi ouvert pour toi pour l'instant.<br><span class="mute">Cette page se met à jour toute seule.</span></div>`;
+  const sl=slotsHTML();
+  if(!h&&!sl)h=`<div class="card big">Aucun tournoi ouvert pour toi pour l'instant.<br><span class="mute">Cette page se met à jour toute seule.</span></div>`;
+  h+=sl;
   if(done.length)h+=`<div class="card"><h2>Tournois terminés</h2>${done.map(t=>{const rk=ranking(t),i=rk.findIndex(r=>r.id===me);
     return `<div class="pl"><span class="nm">${esc(t.name)}</span><span>${i+1}ᵉ / ${rk.length}</span><button class="tag" onclick="tSel=${t.id};go('tournoi')">Voir</button></div>`}).join('')}</div>`;
   return h;
+}
+
+/* ---------- Créneaux « prêt à jouer » ---------- */
+const readyOf=(slot,pool)=>READY().filter(r=>r.slot===slot&&r.pool===pool);
+function slotsHTML(){
+  const c=CFG(),p=P(me);if(!c.slots.length)return '';
+  const pools=p.sexe==='F'?[['mixte','Mixte'],['femmes','Femmes']]:[['mixte','Mixte']];
+  return `<div class="card"><h2>🙋 Prêt${p.sexe==='F'?'e':''} à jouer ?</h2>
+   <p class="mute">Touche les créneaux où tu es dispo. Dès ${c.seuil} joueurs sur un même créneau, un tournoi est créé et tu y es inscrit${p.sexe==='F'?'e':''} automatiquement. Les horaires sont indicatifs.</p>
+   ${c.slots.map(s=>{const mine=READY().find(r=>r.player===me&&r.slot===s);
+     const names=pools.map(([k,l])=>readyOf(s,k).length?(pools.length>1?l+' : ':'')+readyOf(s,k).map(r=>esc(nm(r.player))).join(', '):'').filter(Boolean).join(' · ');
+     return `<div class="slot"><div class="row between"><b>${hh(s)}</b><span class="mute">${pools.map(([k,l])=>(pools.length>1?l+' ':'')+readyOf(s,k).length+'/'+c.seuil).join(' · ')}</span></div>
+       <div class="row" style="margin-top:6px">${pools.map(([k,l])=>{const on=!!mine&&mine.pool===k;
+         return `<button class="btn small ${on?'':'sec'}" onclick="readyToggle('${s}','${k}',${!on})">${on?'✓ ':''}${pools.length>1?l:'Je suis prêt'}</button>`}).join('')}</div>
+       ${names?`<div class="who">${names}</div>`:''}</div>`}).join('')}</div>`;
+}
+async function readyToggle(slot,pool,on){
+  const r=await act('ready',{player:me,slot,pool,on});
+  if(r)toast(r.created?'🎉 Tournoi « '+r.tname+' » créé, tu es inscrit·e !':on?'C’est noté pour '+hh(slot):'Retiré de '+hh(slot));
 }
 
 /* ---------- Tournois (vue publique) ---------- */
@@ -312,6 +348,7 @@ function vAdminTournois(){
   const list=S.tournaments.slice().sort((a,b)=>order[a.status]-order[b.status]||b.id-a.id);
   return `<div class="card"><h2>Nouveau tournoi</h2>
     <input type="text" class="full" placeholder="Nom (ex. Femmes 10h, Mixte 12h…)" value="${esc(nt.name)}" oninput="nt.name=this.value">
+    <label class="lab">Heure prévue (facultatif, pour info)</label><input type="time" value="${esc(nt.time)}" oninput="nt.time=this.value">
     <label class="lab">Terrains</label>${courtsPicker(nt.courts,used,'ntCourt')}
     <div class="row" style="margin-top:12px"><span>Points par match</span>
       <select onchange="nt.points=+this.value">${[12,16,21,24,32].map(v=>`<option ${nt.points===v?'selected':''}>${v}</option>`).join('')}</select></div>
@@ -329,8 +366,8 @@ function courtsPicker(sel,used,fn){
 function ntCourt(c,on){nt.courts=on?[...new Set(nt.courts.concat(c))]:nt.courts.filter(x=>x!==c);render()}
 async function createT(){
   const n=S.tournaments.length+1;
-  const r=await act('createT',{name:nt.name||('Tournoi '+n),courts:nt.courts,points:nt.points,femmes:nt.femmes},'Tournoi créé, inscriptions ouvertes');
-  if(r){tSel=r.tid;nt={courts:[],points:12,femmes:false,name:''};render()}
+  const r=await act('createT',{name:nt.name||('Tournoi '+n),courts:nt.courts,points:nt.points,femmes:nt.femmes,time:nt.time},'Tournoi créé, inscriptions ouvertes');
+  if(r){tSel=r.tid;nt={courts:[],points:12,femmes:false,name:'',time:''};render()}
 }
 let edCourts=null;
 function edCourt(c,on){edCourts=on?[...new Set(edCourts.concat(c))].sort():edCourts.filter(x=>x!==c);act('updateT',{id:tSel,courts:edCourts})}
@@ -352,7 +389,8 @@ function vAdminDetail(t){
   if(t.status==='open'){
     edCourts=t.courts.slice();
     const sug=suggestRounds(t),n=t.players.length;
-    h+=`<label class="lab">Terrains</label>${courtsPicker(t.courts,usedCourts(t.id),'edCourt')}
+    h+=`<label class="lab">Heure prévue (pour info)</label><input type="time" value="${esc(t.time||'')}" onchange="act('updateT',{id:${t.id},time:this.value})">
+      <label class="lab">Terrains</label>${t.courts.length?'':'<p class="mute">⚠️ Choisis les terrains avant de lancer.</p>'}${courtsPicker(t.courts,usedCourts(t.id),'edCourt')}
       <div class="row" style="margin-top:10px"><span>Points</span><select onchange="act('updateT',{id:${t.id},points:this.value})">${[12,16,21,24,32].map(v=>`<option ${t.points===v?'selected':''}>${v}</option>`).join('')}</select>
       <label class="row"><input type="checkbox" ${t.femmes?'checked':''} onchange="act('updateT',{id:${t.id},femmes:this.checked})"> Réservé aux femmes</label></div>
       ${playersList}</div>
@@ -377,6 +415,32 @@ function vAdminDetail(t){
   h+=`<div class="card"><h2>Classement</h2>${rankHTML(t)}</div><div class="card"><h2>Planning et scores</h2>${planningHTML(t)}</div>`;
   return h;
 }
+function vCreneaux(){
+  const c=CFG();
+  let h=`<div class="card"><h2>Réglages des créneaux</h2>
+    <label class="lab">Créneaux (heures séparées par des espaces)</label>
+    <input type="text" id="cfgSlots" class="full" value="${c.slots.join(' ')}">
+    <div class="row" style="margin-top:8px;flex-wrap:wrap"><span>Générer de</span><input type="time" id="gA" value="${c.slots[0]||'10:00'}">
+      <span>à</span><input type="time" id="gB" value="${c.slots[c.slots.length-1]||'19:00'}"><span>toutes les</span>
+      <input type="number" id="gS" value="90" min="15" max="240" style="width:70px"><span>min</span>
+      <button class="btn sec small" onclick="genSlots()">Générer</button></div>
+    <div class="row" style="margin-top:10px"><span>Tournoi créé dès</span><input type="number" id="cfgSeuil" value="${c.seuil}" min="4" max="40" style="width:70px"><span>joueurs prêts</span></div>
+    <div class="row" style="margin-top:8px"><span>Durée estimée d'un tour</span><input type="number" id="cfgMin" value="${c.minTour}" min="3" max="40" style="width:70px"><span>min</span></div>
+    <p class="mute">Les horaires servent seulement à informer (début prévu, fin estimée) : rien n'est bloqué. Si tu supprimes un créneau, les joueurs prêts sur ce créneau en sont retirés.</p>
+    <button class="btn full" onclick="saveCfg()">Enregistrer les réglages</button></div>`;
+  h+=`<div class="card"><h2>Joueurs prêts par créneau</h2>${c.slots.map(s=>`<div class="slot"><b>${hh(s)}</b>${['mixte','femmes'].map(k=>{const L=readyOf(s,k),lb=k==='femmes'?'Femmes':'Mixte';
+      return `<div class="row between" style="margin-top:4px"><span>${lb} : <b>${L.length}/${c.seuil}</b></span>
+        ${L.length>=4?`<button class="btn sec small" onclick="if(confirm('Créer maintenant le tournoi ${lb} ${hh(s)} avec ${L.length} joueurs ?'))act('slotCreate',{slot:'${s}',pool:'${k}'},'Tournoi créé : choisis ses terrains')">Créer maintenant</button>`:''}</div>
+        ${L.length?`<div class="who">${L.map(r=>`${esc(nm(r.player))} <a href="#" onclick="act('ready',{player:${r.player},slot:'${s}',on:false},'Retiré');return false">✕</a>`).join(' · ')}</div>`:''}`}).join('')}</div>`).join('')||'<p class="mute">Aucun créneau.</p>'}
+    <p class="mute">Quand un créneau atteint ${c.seuil} joueurs, le tournoi est créé tout seul dans l'onglet Tournois (inscriptions ouvertes) : il te reste à choisir les terrains et à le lancer.</p></div>`;
+  return h;
+}
+function genSlots(){
+  const a=$('#gA').value,b=$('#gB').value,st=+$('#gS').value;if(!a||!b||st<15)return;
+  const L=[];let x=a;for(let i=0;i<48&&x<=b;i++){L.push(x);const nx=addMin(x,st);if(nx<=x)break;x=nx}
+  $('#cfgSlots').value=L.join(' ');
+}
+function saveCfg(){act('setCfg',{slots:$('#cfgSlots').value.split(/[\s,;]+/).filter(Boolean),seuil:+$('#cfgSeuil').value,minTour:+$('#cfgMin').value},'Réglages enregistrés')}
 function vJoueurs(){
   const ps=S.players.slice().sort((a,b)=>a.name.localeCompare(b.name,'fr'));
   return `<div class="card"><h2>Tous les inscrits (${ps.length})</h2>
