@@ -292,7 +292,8 @@ function vMon(){
     }
     const prev=mine.filter(x=>played(x.m));
     if(prev.length)h+=`<details><summary>Mes matchs joués (${prev.length})</summary>${prev.reverse().map(x=>matchHTML(t,x)).join('')}</details>`;
-    h+=`<button class="btn sec small" onclick="tSel=${t.id};go('tournoi')">Classement et planning complet</button></div>`;
+    h+=`<div class="row between" style="margin-top:8px"><button class="btn sec small" onclick="tSel=${t.id};go('tournoi')">Classement et planning complet</button>
+      ${nx?`<button class="btn warn small" onclick="if(confirm('Tu dois partir ? Tu seras retiré${p.sexe==='F'?'e':''} des matchs pas encore commencés et le planning des autres sera recalculé.'))act('leave',{tournament:${t.id},player:me},'C’est noté, merci d’avoir joué !')">Je dois partir</button>`:''}</div></div>`;
   });
   mineOpen.forEach(t=>{h+=`<div class="card"><div class="row between"><h2 style="margin:0">${esc(t.name)}</h2>${badge(t)}</div>
     <div class="big">✅ Tu es inscrit${p.sexe==='F'?'e':''}<br><span class="mute">${t.players.length} inscrit${t.players.length>1?'s':''} · ${courtsTxt(t)}</span></div>
@@ -304,11 +305,17 @@ function vMon(){
   const sl=slotsHTML();
   if(!h&&!sl)h=`<div class="card big">Aucun tournoi ouvert pour toi pour l'instant.<br><span class="mute">Cette page se met à jour toute seule.</span></div>`;
   h+=sl;
+  h+=`<div class="row" style="justify-content:center;margin:6px 0 14px"><button class="btn warn small" onclick="quitAll()">Me désinscrire de tout</button></div>`;
   if(done.length)h+=`<div class="card"><h2>Tournois terminés</h2>${done.map(t=>{const rk=ranking(t),i=rk.findIndex(r=>r.id===me);
     return `<div class="pl"><span class="nm">${esc(t.name)}</span><span>${i+1}ᵉ / ${rk.length}</span><button class="tag" onclick="tSel=${t.id};go('tournoi')">Voir</button></div>`}).join('')}</div>`;
   return h;
 }
 
+async function quitAll(){
+  if(!confirm('Te désinscrire de tous les créneaux et tournois ? Les matchs déjà joués restent dans les classements.'))return;
+  const r=await act('quit',{player:me});
+  if(r){if(r.deleted){setMe(null);view=null}toast('Tu es désinscrit·e. À bientôt !');render()}
+}
 /* ---------- Créneaux « prêt à jouer » ---------- */
 const readyOf=(slot,pool)=>READY().filter(r=>r.slot===slot&&r.pool===pool);
 function slotsHTML(){
