@@ -201,7 +201,10 @@ function seg(field,opts){return `<div class="seg">${opts.map(([v,l])=>`<button t
 function vInscription(){
   const open=S.tournaments.filter(t=>t.status==='open');
   const others=S.players.slice().sort((a,b)=>a.name.localeCompare(b.name,'fr'));
-  return `${open.length?'':`<div class="card mute">Inscris-toi, puis indique les créneaux où tu es prêt(e) à jouer : dès ${CFG().seuil} joueurs sur un créneau, un tournoi est créé.</div>`}
+  return `<div class="card"><h2>Comment ça marche ?</h2>
+   <p style="margin:4px 0"><b>1.</b> Inscris-toi ci-dessous (une seule fois).</p>
+   <p style="margin:4px 0"><b>2.</b> Touche <b>« Je suis prêt »</b> sur les créneaux où tu es dispo (10h, 11h30…).</p>
+   <p style="margin:4px 0"><b>3.</b> Dès ${CFG().seuil} joueurs prêts sur un créneau, le tournoi est créé : ton match et ton terrain s'affichent ici.</p></div>
    <div class="card"><h2>Inscription</h2>
    <label class="lab" for="rName">Prénom et nom</label>
    <input type="text" id="rName" class="full" autocomplete="name" value="${esc(reg.name||'')}" oninput="reg.name=this.value">
@@ -295,16 +298,16 @@ function vMon(){
     h+=`<div class="row between" style="margin-top:8px"><button class="btn sec small" onclick="tSel=${t.id};go('tournoi')">Classement et planning complet</button>
       ${nx?`<button class="btn warn small" onclick="if(confirm('Tu dois partir ? Tu seras retiré${p.sexe==='F'?'e':''} des matchs pas encore commencés et le planning des autres sera recalculé.'))act('leave',{tournament:${t.id},player:me},'C’est noté, merci d’avoir joué !')">Je dois partir</button>`:''}</div></div>`;
   });
+  const sl=slotsHTML();h+=sl;
   mineOpen.forEach(t=>{h+=`<div class="card"><div class="row between"><h2 style="margin:0">${esc(t.name)}</h2>${badge(t)}</div>
     <div class="big">✅ Tu es inscrit${p.sexe==='F'?'e':''}<br><span class="mute">${t.players.length} inscrit${t.players.length>1?'s':''} · ${courtsTxt(t)}</span></div>
     <p class="mute" style="text-align:center">Ton premier match s'affichera ici dès que l'organisateur lancera le tournoi. Cette page se met à jour toute seule.</p>
     <div class="row" style="justify-content:center"><button class="btn warn small" onclick="if(confirm('Te désinscrire de ce tournoi ?'))act('leave',{tournament:${t.id},player:me},'Désinscription enregistrée')">Me désinscrire</button></div></div>`});
+  if(canJoin.length)h+=`<h3 style="margin:14px 4px 6px">Ou rejoins un tournoi déjà ouvert</h3>`;
   canJoin.forEach(t=>{h+=`<div class="card"><div class="row between"><h2 style="margin:0">${esc(t.name)}</h2>${badge(t)}</div>
     <p class="mute">${courtsTxt(t)} · ${t.players.length} inscrit${t.players.length>1?'s':''}${t.femmes?' · réservé aux femmes':''}</p>
     <button class="btn full" onclick="act('join',{tournament:${t.id},player:me},'Inscription enregistrée')">Rejoindre ce tournoi</button></div>`});
-  const sl=slotsHTML();
-  if(!h&&!sl)h=`<div class="card big">Aucun tournoi ouvert pour toi pour l'instant.<br><span class="mute">Cette page se met à jour toute seule.</span></div>`;
-  h+=sl;
+  if(!h)h=`<div class="card big">Aucun tournoi ouvert pour toi pour l'instant.<br><span class="mute">Cette page se met à jour toute seule.</span></div>`;
   h+=`<div class="row" style="justify-content:center;margin:6px 0 14px"><button class="btn warn small" onclick="quitAll()">Me désinscrire de tout</button></div>`;
   if(done.length)h+=`<div class="card"><h2>Tournois terminés</h2>${done.map(t=>{const rk=ranking(t),i=rk.findIndex(r=>r.id===me);
     return `<div class="pl"><span class="nm">${esc(t.name)}</span><span>${i+1}ᵉ / ${rk.length}</span><button class="tag" onclick="tSel=${t.id};go('tournoi')">Voir</button></div>`}).join('')}</div>`;
